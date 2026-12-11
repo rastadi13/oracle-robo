@@ -1,0 +1,39 @@
+name: Robo Oracle
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      ocpus:
+        description: "Nucleos (1 normal, 4 = maquina grande)"
+        default: "1"
+      memoria_gb:
+        description: "Memoria em GB (6 normal, 24 = maquina grande)"
+        default: "6"
+
+concurrency:
+  group: robo-oracle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  tentar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet oci
+      - run: python oci_github.py
+        env:
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          OCPUS: ${{ inputs.ocpus || '1' }}
+          MEMORIA_GB: ${{ inputs.memoria_gb || '6' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

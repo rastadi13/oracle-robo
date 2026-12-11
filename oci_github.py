@@ -1,0 +1,97 @@
+"""
+Robo do GitHub: a cada rodada faz UMA tentativa de criar a VM Always Free
+(VM.Standard.A1.Flex, 1 OCPU / 6 GB, Ubuntu 24.04, 50 GB) na Oracle Cloud (Sao Paulo).
+- Se ja existir uma maquina "homeassistant" (criada aqui ou pelo robo do laptop), nao cria outra.
+- Quando der certo: abre uma Issue "MAQUINA ORACLE CRIADA" e desliga este agendamento.
+A chave da Oracle fica nos Secrets do repositorio (nunca no codigo).
+"""
+import os
+import sys
+import json
+import urllib.request
+
+import oci
+
+NOME = "homeassistant"
+SHAPE = "VM.Standard.A1.Flex"
+OCPUS = int(os.environ.get("OCPUS", "1"))
+MEMORIA_GB = int(os.environ.get("MEMORIA_GB", "6"))
+DISCO_GB = 50
+REGIAO = "sa-saopaulo-1"
+# Chave SSH publica (a privada fica so no laptop do Diego: %USERPROFILE%\oracle-robo\ssh-key)
+CHAVE_SSH = ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILpyON2K/XPoZj54PbBK/9ZD7X9qQ/j2cGgTkrJSDmSA "
+             "homeassistant")
+
+
+def github(metodo, caminho, dados=None):
+    url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}{caminho}"
+    req = urllib.request.Request(url, method=metodo, data=json.dumps(dados).encode() if dados else None,
+                                 headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                                          "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req) as r:
+        return r.status
+
+
+def avisar_e_desligar(texto):
+    print(texto)
+    try:
+        github("POST", "/issues", {"title": "MAQUINA ORACLE CRIADA", "body": texto})
+    except Exception as e:
+        print("Nao consegui abrir a Issue:", e)
+    try:
+        github("PUT", f"/actions/workflows/robo.yml/disable")
+        print("Agendamento desligado.")
+    except Exception as e:
+        print("Nao consegui desligar o agendamento:", e)
+
+
+def main():
+    config = {
+        "user": os.environ["OCI_USER"],
+        "tenancy": os.environ["OCI_TENANCY"],
+        "fingerprint": os.environ["OCI_FINGERPRINT"],
+        "key_content": os.environ["OCI_KEY"],
+        "region": REGIAO,
+    }
+    oci.config.validate_config(config)
+    comp = config["tenancy"]
+    compute = oci.core.ComputeClient(config)
+    net = oci.core.VirtualNetworkClient(config)
+    ident = oci.identity.IdentityClient(config)
+
+    for i in compute.list_instances(comp).data:
+        if i.display_name == NOME and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
+            avisar_e_desligar(f"A maquina ja existe ({i.lifecycle_state}): {i.id}")
+            return
+
+    ad = ident.list_availability_domains(comp).data[0].name
+    subnet = next(s for s in net.list_subnets(comp).data
+                  if s.lifecycle_state == "AVAILABLE" and not s.prohibit_public_ip_on_vnic)
+    imgs = compute.list_images(comp, operating_system="Canonical Ubuntu", operating_system_version="24.04",
+                               shape=SHAPE, sort_by="TIMECREATED", sort_order="DESC").data
+    img = next(i for i in imgs if "Minimal" not in i.display_name)
+
+    detalhes = oci.core.models.LaunchInstanceDetails(
+        compartment_id=comp, availability_domain=ad, display_name=NOME, shape=SHAPE,
+        shape_config=oci.core.models.LaunchInstanceShapeConfigDetails(ocpus=OCPUS, memory_in_gbs=MEMORIA_GB),
+        source_details=oci.core.models.InstanceSourceViaImageDetails(image_id=img.id,
+                                                                     boot_volume_size_in_gbs=DISCO_GB),
+        create_vnic_details=oci.core.models.CreateVnicDetails(subnet_id=subnet.id, assign_public_ip=True),
+        metadata={"ssh_authorized_keys": CHAVE_SSH})
+    try:
+        inst = compute.launch_instance(detalhes).data
+    except oci.exceptions.ServiceError as e:
+        if e.status == 500 or "capacity" in str(e.message).lower():
+            print(f"Sem capacidade ({OCPUS} OCPU / {MEMORIA_GB} GB). Tento de novo na proxima rodada.")
+            return
+        if e.status == 429:
+            print("Oracle pediu para esperar (muitas tentativas). Tento na proxima rodada.")
+            return
+        print(f"ERRO {e.status} {e.code}: {e.message}")
+        sys.exit(1)
+    avisar_e_desligar(f"SUCESSO! Maquina criada ({OCPUS} OCPU / {MEMORIA_GB} GB): {inst.id}\n"
+                      "A chave SSH e a do laptop (oracle-robo\\ssh-key).")
+
+
+if __name__ == "__main__":
+    main()
