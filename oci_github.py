@@ -60,10 +60,16 @@ def avisar_e_desligar(texto):
 
 
 def main():
+    faltando = [n for n in ("OCI_USER", "OCI_TENANCY", "OCI_FINGERPRINT", "OCI_KEY")
+                if not os.environ.get(n, "").strip()]
+    if faltando:
+        print("Faltam estes Segredos no GitHub (Settings > Secrets and variables > Actions):",
+              ", ".join(faltando))
+        sys.exit(1)
     config = {
-        "user": os.environ["OCI_USER"],
-        "tenancy": os.environ["OCI_TENANCY"],
-        "fingerprint": os.environ["OCI_FINGERPRINT"],
+        "user": os.environ["OCI_USER"].strip(),
+        "tenancy": os.environ["OCI_TENANCY"].strip(),
+        "fingerprint": os.environ["OCI_FINGERPRINT"].strip(),
         "key_content": os.environ["OCI_KEY"],
         "region": REGIAO,
     }
