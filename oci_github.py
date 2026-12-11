@@ -106,9 +106,21 @@ def main():
                                                                      boot_volume_size_in_gbs=DISCO_GB),
         create_vnic_details=oci.core.models.CreateVnicDetails(subnet_id=subnet.id, assign_public_ip=True),
         metadata={"ssh_authorized_keys": CHAVE_SSH})
-    try:
-        inst = compute.launch_instance(detalhes).data
-    except oci.exceptions.ServiceError as e:
+    import time
+    for tentativa in (1, 2, 3):
+        try:
+            inst = compute.launch_instance(detalhes).data
+            break
+        except oci.exceptions.ServiceError as e:
+            if e.status == 429 and tentativa < 3:
+                print("Oracle pediu para esperar (o robo do laptop tambem esta pedindo). Espero 60 s...")
+                time.sleep(60)
+                continue
+            erro = e
+            inst = None
+            break
+    if inst is None:
+        e = erro
         if e.status == 500 or "capacity" in str(e.message).lower():
             print(f"Sem capacidade ({OCPUS} OCPU / {MEMORIA_GB} GB). Tento de novo na proxima rodada.")
             return
