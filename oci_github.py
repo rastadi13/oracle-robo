@@ -46,6 +46,7 @@ def github(metodo, caminho, dados=None):
 
 
 def avisar_e_desligar(texto):
+    open("PARAR", "w").write("1")
     texto = esconder(texto)
     print(texto)
     try:
@@ -53,7 +54,11 @@ def avisar_e_desligar(texto):
     except Exception as e:
         print("Nao consegui abrir a Issue:", e)
     try:
-        github("PUT", f"/actions/workflows/robo.yml/disable")
+        for wf in ("robo.yml", "continuo.yml"):
+            try:
+                github("PUT", f"/actions/workflows/{wf}/disable")
+            except Exception:
+                pass
         print("Agendamento desligado.")
     except Exception as e:
         print("Nao consegui desligar o agendamento:", e)

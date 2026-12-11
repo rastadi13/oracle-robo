@@ -1,0 +1,50 @@
+name: Robo Oracle continuo
+
+# Roda sem parar: tenta a cada ~3 min por quase 6 horas e depois se religa sozinho.
+# Para parar: Actions > Robo Oracle continuo > "..." > Disable workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/continuo.yml"]
+
+concurrency:
+  group: robo-oracle-continuo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  tentar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet oci
+      - name: Tentar em loop
+        env:
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          fim=$(( $(date +%s) + 340*60 ))
+          n=0
+          while [ "$(date +%s)" -lt "$fim" ]; do
+            n=$((n+1))
+            if [ $((n % 2)) -eq 1 ]; then export OCPUS=4 MEMORIA_GB=24; else export OCPUS=1 MEMORIA_GB=6; fi
+            echo "== Tentativa $n ($(date -u +%H:%M) UTC) =="
+            python oci_github.py --continuo || true
+            if [ -f PARAR ]; then echo "Maquina existe/criada. Parando."; exit 0; fi
+            sleep 180
+          done
+      - name: Religar
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f PARAR ]; then gh workflow run continuo.yml --ref main; fi
