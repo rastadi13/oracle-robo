@@ -66,10 +66,18 @@ def main():
         print("Faltam estes Segredos no GitHub (Settings > Secrets and variables > Actions):",
               ", ".join(faltando))
         sys.exit(1)
+    def achar(nome, padrao):
+        bruto = os.environ[nome]
+        m = re.search(padrao, bruto)
+        if not m:
+            print(f"Segredo {nome} parece errado (tamanho {len(bruto)}, linhas {bruto.count(chr(10)) + 1}).")
+            return bruto.strip()
+        return m.group(0)
+
     config = {
-        "user": os.environ["OCI_USER"].strip(),
-        "tenancy": os.environ["OCI_TENANCY"].strip(),
-        "fingerprint": os.environ["OCI_FINGERPRINT"].strip(),
+        "user": achar("OCI_USER", r"ocid1\.user\.[A-Za-z0-9._-]+"),
+        "tenancy": achar("OCI_TENANCY", r"ocid1\.tenancy\.[A-Za-z0-9._-]+"),
+        "fingerprint": achar("OCI_FINGERPRINT", r"([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}"),
         "key_content": os.environ["OCI_KEY"],
         "region": REGIAO,
     }
