@@ -17,7 +17,7 @@ import oci
 
 def esconder(texto):
     """Repositorio publico: nunca mostrar OCIDs nos logs/Issues."""
-    return re.sub(r"ocid1\.[a-z0-9.]*\.[a-z0-9]+", "ocid1...(escondido)", str(texto))
+    return re.sub(r"ocid1\.[A-Za-z0-9._-]+", "ocid1...(escondido)", str(texto))
 
 NOME = "homeassistant"
 SHAPE = "VM.Standard.A1.Flex"
