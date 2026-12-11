@@ -14,8 +14,14 @@ import oci
 
 NOME = "homeassistant"
 SHAPE = "VM.Standard.A1.Flex"
-OCPUS = int(os.environ.get("OCPUS", "1"))
-MEMORIA_GB = int(os.environ.get("MEMORIA_GB", "6"))
+# Rodadas alternam: impar = maquina grande (4/24), par = pequena (1/6).
+# Execucao manual pode escolher OCPUS/MEMORIA_GB.
+if os.environ.get("OCPUS"):
+    OCPUS = int(os.environ["OCPUS"]); MEMORIA_GB = int(os.environ.get("MEMORIA_GB", "6"))
+elif int(os.environ.get("GITHUB_RUN_NUMBER", "1")) % 2 == 1:
+    OCPUS, MEMORIA_GB = 4, 24
+else:
+    OCPUS, MEMORIA_GB = 1, 6
 DISCO_GB = 50
 REGIAO = "sa-saopaulo-1"
 # Chave SSH publica (a privada fica so no laptop do Diego: %USERPROFILE%\oracle-robo\ssh-key)
@@ -60,8 +66,8 @@ def main():
     ident = oci.identity.IdentityClient(config)
 
     for i in compute.list_instances(comp).data:
-        if i.display_name == NOME and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
-            avisar_e_desligar(f"A maquina ja existe ({i.lifecycle_state}): {i.id}")
+        if i.shape == SHAPE and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
+            avisar_e_desligar(f"Ja existe uma maquina A1 ({i.lifecycle_state}): {i.id}")
             return
 
     ad = ident.list_availability_domains(comp).data[0].name

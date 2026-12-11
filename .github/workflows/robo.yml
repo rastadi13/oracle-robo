@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       ocpus:
-        description: "Nucleos (1 normal, 4 = maquina grande)"
-        default: "1"
+        description: "Nucleos (vazio = alterna; 4 = grande; 1 = pequena)"
+        default: ""
       memoria_gb:
-        description: "Memoria em GB (6 normal, 24 = maquina grande)"
-        default: "6"
+        description: "Memoria em GB (24 = grande; 6 = pequena)"
+        default: ""
 
 concurrency:
   group: robo-oracle
@@ -34,6 +34,6 @@ jobs:
           OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
           OCI_KEY: ${{ secrets.OCI_KEY }}
-          OCPUS: ${{ inputs.ocpus || '1' }}
-          MEMORIA_GB: ${{ inputs.memoria_gb || '6' }}
+          OCPUS: ${{ inputs.ocpus }}
+          MEMORIA_GB: ${{ inputs.memoria_gb }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
