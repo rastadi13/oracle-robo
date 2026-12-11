@@ -10,7 +10,14 @@ import sys
 import json
 import urllib.request
 
+import re
+
 import oci
+
+
+def esconder(texto):
+    """Repositorio publico: nunca mostrar OCIDs nos logs/Issues."""
+    return re.sub(r"ocid1\.[a-z0-9.]*\.[a-z0-9]+", "ocid1...(escondido)", str(texto))
 
 NOME = "homeassistant"
 SHAPE = "VM.Standard.A1.Flex"
@@ -39,6 +46,7 @@ def github(metodo, caminho, dados=None):
 
 
 def avisar_e_desligar(texto):
+    texto = esconder(texto)
     print(texto)
     try:
         github("POST", "/issues", {"title": "MAQUINA ORACLE CRIADA", "body": texto})
@@ -67,7 +75,7 @@ def main():
 
     for i in compute.list_instances(comp).data:
         if i.shape == SHAPE and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
-            avisar_e_desligar(f"Ja existe uma maquina A1 ({i.lifecycle_state}): {i.id}")
+            avisar_e_desligar(f"Ja existe uma maquina A1 ({i.lifecycle_state}). Veja no painel da Oracle.")
             return
 
     ad = ident.list_availability_domains(comp).data[0].name
@@ -93,11 +101,15 @@ def main():
         if e.status == 429:
             print("Oracle pediu para esperar (muitas tentativas). Tento na proxima rodada.")
             return
-        print(f"ERRO {e.status} {e.code}: {e.message}")
+        print(esconder(f"ERRO {e.status} {e.code}: {e.message}"))
         sys.exit(1)
-    avisar_e_desligar(f"SUCESSO! Maquina criada ({OCPUS} OCPU / {MEMORIA_GB} GB): {inst.id}\n"
+    avisar_e_desligar(f"SUCESSO! Maquina criada ({OCPUS} OCPU / {MEMORIA_GB} GB). Veja no painel da Oracle.\n"
                       "A chave SSH e a do laptop (oracle-robo\\ssh-key).")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        print(esconder(f"Falha: {type(e).__name__}: {e}"))
+        sys.exit(1)
